@@ -1,0 +1,108 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 720
+PlayResY: 1280
+WrapStyle: 0
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Cap,Inter ExtraBold,58,&H00FFFFFF,&H00FFFFFF,&H002F2F2F,&H80000000,0,0,0,0,100,100,0,0,1,5,2,2,50,50,250,1
+Style: CapBox,Inter ExtraBold,54,&H00FFFFFF,&H00FFFFFF,&H002F2F2F,&H00000000,0,0,0,0,100,100,0,0,3,12,0,2,50,50,250,1
+Style: Tag,Inter ExtraBold,44,&H00FFFFFF,&H00FFFFFF,&H00C467FF,&H00000000,0,0,0,0,100,100,1,0,3,14,0,8,40,40,120,1
+Style: Big,Inter Black,120,&H00C467FF,&H00C467FF,&H00FFFFFF,&H50000000,0,0,0,0,100,100,-2,0,1,7,4,5,30,30,0,1
+Style: Chip,Inter ExtraBold,40,&H00FFFFFF,&H00FFFFFF,&H00995735,&H00000000,0,0,0,0,100,100,0,0,3,12,0,7,40,40,0,1
+Style: List,Inter ExtraBold,40,&H002F2F2F,&H002F2F2F,&H00FFFFFF,&H00000000,0,0,0,0,100,100,0,0,3,12,0,7,40,40,0,1
+Style: Head,Inter Black,62,&H00FFFFFF,&H00FFFFFF,&H002F2F2F,&H60000000,0,0,0,0,100,100,0,0,1,6,3,8,40,40,110,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 2,0:00:00.03,0:00:01.05,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}THEY'RE CALLING IT
+Dialogue: 2,0:00:01.05,0:00:02.12,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}THE {\C&H00C467FF}SILVER{\C&H00FFFFFF} {\C&H00C467FF}TSUNAMI.{\C&H00FFFFFF}
+Dialogue: 2,0:00:02.20,0:00:02.99,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}PERSONALLY,
+Dialogue: 2,0:00:02.99,0:00:03.77,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}I FIGHT THE
+Dialogue: 2,0:00:03.77,0:00:05.06,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}{\C&H00C467FF}SILVER{\C&H00FFFFFF} EVERY THREE
+Dialogue: 2,0:00:05.06,0:00:05.49,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}WEEKS.
+Dialogue: 2,0:00:05.57,0:00:06.67,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}SHOUT-OUT TO {\C&H00C467FF}RUTHANE.{\C&H00FFFFFF}
+Dialogue: 2,0:00:06.75,0:00:07.85,CapBox,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}BUT EVEN SHE
+Dialogue: 2,0:00:07.85,0:00:09.13,CapBox,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}CAN'T FIX {\C&H00C467FF}THIS{\C&H00FFFFFF}
+Dialogue: 2,0:00:09.13,0:00:09.50,CapBox,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}{\C&H00C467FF}ONE.{\C&H00FFFFFF}
+Dialogue: 2,0:00:09.58,0:00:10.84,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}NEARLY {\C&H00C467FF}14{\C&H00FFFFFF} {\C&H00C467FF}MILLION{\C&H00FFFFFF}
+Dialogue: 2,0:00:10.84,0:00:11.29,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}{\C&H00C467FF}HOMES.{\C&H00FFFFFF}
+Dialogue: 2,0:00:11.29,0:00:12.26,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}OVER THE NEXT
+Dialogue: 2,0:00:12.26,0:00:13.00,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}TEN YEARS.
+Dialogue: 2,0:00:13.08,0:00:14.23,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}EVERYONE'S TALKING ABOUT
+Dialogue: 2,0:00:14.23,0:00:14.95,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}WHAT THAT MEANS
+Dialogue: 2,0:00:14.95,0:00:15.66,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}FOR THE {\C&H00C467FF}HOUSING{\C&H00FFFFFF}
+Dialogue: 2,0:00:15.66,0:00:16.00,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}{\C&H00C467FF}MARKET.{\C&H00FFFFFF}
+Dialogue: 2,0:00:16.08,0:00:16.90,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}I'M MORE INTERESTED
+Dialogue: 2,0:00:16.90,0:00:17.34,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}IN WHAT IT
+Dialogue: 2,0:00:17.34,0:00:17.90,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}MEANS {\C&H00C467FF}FOR{\C&H00FFFFFF} {\C&H00C467FF}US.{\C&H00FFFFFF}
+Dialogue: 2,0:00:17.98,0:00:18.75,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}WHO'S GOING TO
+Dialogue: 2,0:00:18.75,0:00:19.75,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}HAVE THE {\C&H00C467FF}DIFFICULT{\C&H00FFFFFF}
+Dialogue: 2,0:00:19.75,0:00:20.91,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}{\C&H00C467FF}CONVERSATION{\C&H00FFFFFF} WITH MOM
+Dialogue: 2,0:00:20.91,0:00:21.35,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}AND DAD?
+Dialogue: 2,0:00:21.43,0:00:22.19,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}WHO'S GOING TO
+Dialogue: 2,0:00:22.19,0:00:22.85,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}CLEAN OUT {\C&H00C467FF}40{\C&H00FFFFFF}
+Dialogue: 2,0:00:22.85,0:00:23.94,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}{\C&H00C467FF}YEARS{\C&H00FFFFFF} OF ACCUMULATED
+Dialogue: 2,0:00:23.94,0:00:24.27,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}STUFF?
+Dialogue: 2,0:00:24.35,0:00:25.07,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}WHO'S GOING TO
+Dialogue: 2,0:00:25.07,0:00:25.84,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}FIGURE OUT WHAT
+Dialogue: 2,0:00:25.84,0:00:26.35,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}TO DO WITH
+Dialogue: 2,0:00:26.35,0:00:27.17,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}THE {\C&H00C467FF}FAMILY{\C&H00FFFFFF} {\C&H00C467FF}HOME?{\C&H00FFFFFF}
+Dialogue: 2,0:00:27.25,0:00:28.57,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}{\C&H00C467FF}SPOILER{\C&H00FFFFFF} {\C&H00C467FF}ALERT.{\C&H00FFFFFF}
+Dialogue: 2,0:00:28.65,0:00:29.29,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}{\C&H00C467FF}IT'S{\C&H00FFFFFF} {\C&H00C467FF}US.{\C&H00FFFFFF}
+Dialogue: 2,0:00:29.37,0:00:30.18,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}MEANWHILE,
+Dialogue: 2,0:00:30.18,0:00:31.63,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}WE'RE STILL SAVING
+Dialogue: 2,0:00:31.63,0:00:32.76,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}THE {\C&H00C467FF}GOOD{\C&H00FFFFFF} {\C&H00C467FF}CHINA{\C&H00FFFFFF}
+Dialogue: 2,0:00:32.84,0:00:33.53,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}FOR KIDS WHO
+Dialogue: 2,0:00:33.53,0:00:34.39,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}{\C&H00C467FF}DON'T{\C&H00FFFFFF} {\C&H00C467FF}EVEN{\C&H00FFFFFF} {\C&H00C467FF}WANT{\C&H00FFFFFF}
+Dialogue: 2,0:00:34.39,0:00:34.56,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}{\C&H00C467FF}IT.{\C&H00FFFFFF}
+Dialogue: 2,0:00:34.64,0:00:35.56,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}WELCOME TO THE
+Dialogue: 2,0:00:35.56,0:00:36.67,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}{\C&H00C467FF}OOEY{\C&H00FFFFFF} {\C&H00C467FF}GOOEY{\C&H00FFFFFF} {\C&H00C467FF}MIDDLE{\C&H00FFFFFF}
+Dialogue: 2,0:00:36.67,0:00:37.19,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}OF LIFE.
+Dialogue: 2,0:00:37.27,0:00:38.74,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}OUR PARENTS ARE
+Dialogue: 2,0:00:38.74,0:00:39.32,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}{\C&H00C467FF}AGING.{\C&H00FFFFFF}
+Dialogue: 2,0:00:39.32,0:00:40.49,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}OUR KIDS ARE
+Dialogue: 2,0:00:40.49,0:00:41.47,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}{\C&H00C467FF}LAUNCHING.{\C&H00FFFFFF}
+Dialogue: 2,0:00:41.55,0:00:42.26,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}AND SOMEWHERE IN
+Dialogue: 2,0:00:42.26,0:00:42.53,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}THERE,
+Dialogue: 2,0:00:42.53,0:00:43.10,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}WE FIGURE OUT
+Dialogue: 2,0:00:43.10,0:00:43.64,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}{\C&H00C467FF}OUR{\C&H00FFFFFF} {\C&H00C467FF}OWN{\C&H00FFFFFF} {\C&H00C467FF}NEXT{\C&H00FFFFFF}
+Dialogue: 2,0:00:43.64,0:00:43.99,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}{\C&H00C467FF}CHAPTER.{\C&H00FFFFFF}
+Dialogue: 2,0:00:44.07,0:00:45.39,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}SO {\C&H00C467FF}FOLLOW{\C&H00FFFFFF} {\C&H00C467FF}ME.{\C&H00FFFFFF}
+Dialogue: 2,0:00:45.47,0:00:46.34,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}WE'RE GOING TO
+Dialogue: 2,0:00:46.34,0:00:47.69,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}TALK ABOUT {\C&H00C467FF}DOWNSIZING,{\C&H00FFFFFF}
+Dialogue: 2,0:00:47.69,0:00:48.56,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}{\C&H00C467FF}AGING{\C&H00FFFFFF} {\C&H00C467FF}PARENTS,{\C&H00FFFFFF}
+Dialogue: 2,0:00:48.64,0:00:49.83,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}{\C&H00C467FF}FAMILY{\C&H00FFFFFF} {\C&H00C467FF}HOMES{\C&H00FFFFFF} AND
+Dialogue: 2,0:00:49.83,0:00:51.33,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}THE DECISIONS NOBODY
+Dialogue: 2,0:00:51.33,0:00:52.37,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}WARNED US WE'D
+Dialogue: 2,0:00:52.37,0:00:53.34,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}HAVE TO MAKE.
+Dialogue: 2,0:00:53.42,0:00:54.59,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}BEFORE LIFE MAKES
+Dialogue: 2,0:00:54.59,0:00:55.89,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}THOSE {\C&H00C467FF}DECISIONS{\C&H00FFFFFF} {\C&H00C467FF}FOR{\C&H00FFFFFF}
+Dialogue: 2,0:00:55.89,0:00:56.10,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}{\C&H00C467FF}US.{\C&H00FFFFFF}
+Dialogue: 2,0:00:56.18,0:00:57.33,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}AND THE {\C&H00C467FF}SILVER?{\C&H00FFFFFF}
+Dialogue: 2,0:00:57.41,0:01:00.10,Cap,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}THAT'S {\C&H00C467FF}RUTHANE'S{\C&H00FFFFFF} {\C&H00C467FF}DEPARTMENT.{\C&H00FFFFFF}
+Dialogue: 1,0:00:00.00,0:00:02.17,Tag,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}THE “SILVER TSUNAMI”
+Dialogue: 1,0:00:02.47,0:00:06.72,Tag,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}EVERY. THREE. WEEKS.
+Dialogue: 1,0:00:09.85,0:00:13.05,Big,,0,0,0,,{\pos(360,520)}{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}13.9M{\fs60}\NHOMES
+Dialogue: 1,0:00:13.05,0:00:16.05,Tag,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}OVER THE NEXT 10 YEARS
+Dialogue: 1,0:00:16.55,0:00:17.95,Head,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}WHAT IT MEANS{\c&H00C467FF}\NFOR US
+Dialogue: 1,0:00:17.95,0:00:28.62,List,,0,0,0,,{\pos(40,150)}{\fad(120,0)}☐  THE HARD CONVERSATION
+Dialogue: 1,0:00:28.62,0:00:29.34,Chip,,0,0,0,,{\pos(40,150)}☑  THE HARD CONVERSATION
+Dialogue: 1,0:00:21.40,0:00:28.62,List,,0,0,0,,{\pos(40,220)}{\fad(120,0)}☐  40 YEARS OF STUFF
+Dialogue: 1,0:00:28.62,0:00:29.34,Chip,,0,0,0,,{\pos(40,220)}☑  40 YEARS OF STUFF
+Dialogue: 1,0:00:24.32,0:00:28.62,List,,0,0,0,,{\pos(40,290)}{\fad(120,0)}☐  THE FAMILY HOME
+Dialogue: 1,0:00:28.62,0:00:29.34,Chip,,0,0,0,,{\pos(40,290)}☑  THE FAMILY HOME
+Dialogue: 1,0:00:27.22,0:00:28.62,Big,,0,0,0,,{\pos(360,250)}{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}{\fs90}SPOILER\NALERT
+Dialogue: 1,0:00:28.62,0:00:29.34,Big,,0,0,0,,{\pos(360,250)}{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}IT'S US.
+Dialogue: 1,0:00:29.34,0:00:34.61,Tag,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}THE GOOD CHINA
+Dialogue: 1,0:00:34.61,0:00:37.24,Head,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}THE OOEY GOOEY\N{\c&H00C467FF}MIDDLE OF LIFE
+Dialogue: 1,0:00:37.44,0:00:44.04,Chip,,0,0,0,,{\pos(40,150)}{\fad(120,0)}PARENTS: AGING
+Dialogue: 1,0:00:38.84,0:00:44.04,Chip,,0,0,0,,{\pos(40,220)}{\fad(120,0)}KIDS: LAUNCHING
+Dialogue: 1,0:00:42.12,0:00:44.04,List,,0,0,0,,{\pos(40,290)}{\fad(120,0)}YOU: ???
+Dialogue: 1,0:00:44.04,0:00:45.44,Big,,0,0,0,,{\pos(360,560)}{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}{\fs100}FOLLOW\N{\fs50}FOR THE NEXT CHAPTER
+Dialogue: 1,0:00:46.34,0:00:56.15,Chip,,0,0,0,,{\pos(40,150)}{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}✓ DOWNSIZING
+Dialogue: 1,0:00:47.34,0:00:56.15,Chip,,0,0,0,,{\pos(40,220)}{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}✓ AGING PARENTS
+Dialogue: 1,0:00:48.71,0:00:56.15,Chip,,0,0,0,,{\pos(40,290)}{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}✓ THE FAMILY HOME
+Dialogue: 1,0:00:50.21,0:00:56.15,Chip,,0,0,0,,{\pos(40,360)}{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}✓ THE BIG DECISIONS
+Dialogue: 1,0:00:57.38,0:01:00.15,Tag,,0,0,0,,{\fscx70\fscy70\t(0,90,\fscx105\fscy105)\t(90,150,\fscx100\fscy100)}RUTHANE'S DEPARTMENT
