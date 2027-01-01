@@ -1,21 +1,23 @@
 {
   "sample": true,
-  "_note": "SAMPLE DATA ONLY. The address, subdivision and every number here are made up. Copy this file into properties/, replace everything, and delete the sample line.",
+  "_note": "SAMPLE DATA ONLY. The address, subdivision and numbers are made up. Copy this file into properties/, replace everything, and delete these two lines.",
 
   "address": "1234 Sample Creek Drive, Kingwood, TX 77345",
   "subdivision": "Sample Creek Village",
   "off_market_date": "2026-03-14",
-  "front_photo": "sample/sample-house.jpg",
 
-  "stats": [
-    { "label": "Homes Sold", "value": "14" },
-    { "label": "Sold Price Range", "value": "$385,000 to $512,000" },
-    { "label": "Avg Days on Market", "value": "41" },
-    { "label": "Currently Active", "value": "6" }
+  "home_photos": [
+    "properties/1234-sample-creek/01-front.jpg",
+    "properties/1234-sample-creek/02-entry.jpg",
+    "properties/1234-sample-creek/03-living.jpg",
+    "properties/1234-sample-creek/04-backyard.jpg"
   ],
-  "stats_source": "Made-up sample numbers",
 
-  "opener_clip": "sample/sample-opener.mp4",
-  "closer_clip": "sample/sample-closer.mp4",
-  "output_path": "output/sample-property.mp4"
+  "neighborhood_stats": [
+    { "value": "4", "label": "homes sold nearby since {month}" },
+    { "value": "41", "label": "days on market, on average" }
+  ],
+
+  "diane_clip": "clips/diane.mp4",
+  "output_path": "output/1234-sample-creek.mp4"
 }

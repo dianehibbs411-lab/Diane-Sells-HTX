@@ -1,20 +1,41 @@
 # Coffee Letter follow-up video
 
-One property file in, one finished vertical video out:
+One unbroken recording of you, about 35 seconds. You open full screen, ease into a small corner bubble while the homeowner's own photos move behind you, then ease back to full screen for the close.
 
 ```
 python3 render.py properties/123-main.json
 ```
 
-It takes about a minute. The video lands wherever `output_path` says.
+It takes about a minute.
 
 ## One-time setup
 
 1. Install Python 3.9 or newer and FFmpeg (`brew install ffmpeg` on a Mac).
 2. In this folder, run `python3 -m pip install -r requirements.txt`.
-3. See the sample: `python3 render.py sample/sample-property.json`. Every number in it is made up, and it is stamped SAMPLE DATA.
-4. Record your two clips (below) and save them as `clips/opener.mp4` and `clips/closer.mp4`. iPhone `.mov` files work too; just match the name in the property file.
-5. Edit `clips/opener.txt` and `clips/closer.txt` to match the words you actually said. These become the captions.
+3. Record the script below in one take and save it as `clips/diane.mp4`. You can reuse it for every homeowner. iPhone `.mov` files work too; just match the name in the property file.
+4. Edit `clips/diane.txt` to match the words you actually said. It becomes the captions.
+
+## The script
+
+This is what ships in `clips/diane.txt`. Nothing in it is specific to one house, so one recording works for everyone.
+
+> Hey, it's Diane. Hope you enjoyed the coffee. I just wanted to put a face to the name.
+>
+> I'd love 10 minutes to hear what happened with your home last time. What felt frustrating or missing from your side? No pitch and no sales talk.
+>
+> Here's what's happened around you since. I can also send you a neighborhood Super Stalker report, so you can quietly keep an eye on the area, even if you never plan to move.
+>
+> Text me a good time for a quick call, or just say the word if you'd like the report.
+
+Three markers in the file control the picture. Keep them in this order, each right before the line where the change should happen:
+
+| Marker | What happens |
+|---|---|
+| `[photos]` | You glide to the corner and their photos open up |
+| `[stats]` | The stat pills float in |
+| `[close]` | You glide back to full screen |
+
+Recording tips: hold the phone upright, frame yourself from the chest up with your face in the top half, and pause briefly between paragraphs. Trim dead air from both ends.
 
 ## Each new homeowner
 
@@ -24,33 +45,20 @@ It takes about a minute. The video lands wherever `output_path` says.
 
 | Field | What goes in it |
 |---|---|
-| `address` | `"123 Main Street, Kingwood, TX 77345"`. The part before the first comma is shown large. |
-| `subdivision` | Used under the address and in the card title |
-| `off_market_date` | `"2026-03-14"`. Shows as "March 2026". |
-| `front_photo` | Path to a JPG or PNG. Use a photo you took or have permission to use. Old listing photos usually belong to the photographer or the previous brokerage. |
-| `stats` | 3 or 4 label and value pairs, shown exactly as typed |
-| `opener_clip`, `closer_clip` | `"clips/opener.mp4"` and `"clips/closer.mp4"` |
+| `address` | `"123 Main Street, Kingwood, TX 77345"`. Only the street shows. |
+| `subdivision` | Shown under the street |
+| `off_market_date` | `"2026-03-14"` |
+| `home_photos` | 4 to 6 photos, front of the house first. Extras are skipped if there isn't time for them. |
+| `neighborhood_stats` | 1 or 2. Each has a short `value` and a `label`. In a label, `{month}` becomes "March", `{month_year}` becomes "March 2026", and `{subdivision}` fills in the name. |
+| `diane_clip` | `"clips/diane.mp4"` |
 | `output_path` | `"output/123-main.mp4"` |
-| `stats_source` | Optional small line under the card, such as `"HAR MLS, as of December 31, 2026"` |
-| `photo_focus` | Optional. 0 keeps the left of the photo, 1 keeps the right. The default is 0.5. |
+| `face_center` | Optional. Where your face is in the recording, across then down, from 0 to 1. The default is `[0.5, 0.36]`. Change it if the bubble cuts you off. |
 
-Paths start from this folder.
-
-## Recording the clips
-
-- Hold the phone upright, and keep your chin above the lower third, where captions sit.
-- Trim dead air from both ends on your phone first.
-- At a natural pace the full closer script runs closer to 25 seconds than 18. For a total under 38 seconds, this version fits in about 20:
-
-```
-I'm doing a few 10-minute interviews with local homeowners whose homes came off the market in the past year. No pitch. I just want to hear what felt frustrating or missing from your side, so I can do a better job for sellers. If you're open to a quick call next week, text me a day and time.
-```
-
-"In the past year" also stays true longer than "last year", so you can reuse the clip.
+Paths start from this folder. Listing photos usually belong to the photographer or the listing brokerage, so check that you have permission to use them.
 
 ## Fixing caption timing
 
-Captions are timed from your script and the pauses in your voice. Each render saves the timing next to the video, for example `output/closer.captions.srt`. To adjust it, copy that file to `clips/closer.srt` and edit it. An `.srt` in `clips/` is used instead of the `.txt`.
+Each render saves its caption timing beside the video, for example `output/123-main.captions.srt`. To adjust it, copy that file to `clips/diane.srt` and edit it. The `.srt` is used instead of the `.txt`.
 
 ## File size
 
@@ -62,13 +70,12 @@ python3 render.py properties/123-main.json --max-mb 3
 
 ## What it refuses to do
 
-It stops and tells you why if it finds a missing stat, a leftover blank, a long dash, "CMA", "past client", a future date, a sample clip in a real video, or a clip with no sound. It cannot tell whether a number is correct, so check those against the MLS.
+It stops and tells you why if it finds a missing stat or photo, a leftover blank, a long dash, "CMA", "past client", a future date, a missing marker, or a recording with no sound. It cannot tell whether a number is correct, so check those against the MLS.
 
 ## Privacy
 
-This GitHub repository is public. Property files, finished videos and your recorded clips are set to stay out of it, so keep your own backup of them.
-Keep homeowner photos in `properties/` too, which is covered by the same rule.
+This GitHub repository is public. Everything in `properties/`, `output/` and your recordings in `clips/` is set to stay out of it. Keep homeowner photos in `properties/`, and keep your own backup.
 
 ## Files
 
-`render.py` does the work. `tools/make_sample_assets.py` rebuilds the sample files and the music, which was generated for this project and needs no license. Fonts are Inter and Lora (open license, in `assets/fonts`).
+`render.py` does the work. `tools/make_music.py` rebuilds the quiet music track, which was generated for this project and needs no license. The font is Inter (open license, in `assets/fonts`).

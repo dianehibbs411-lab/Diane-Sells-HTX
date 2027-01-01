@@ -5,6 +5,5 @@ properties/*
 output/*
 !output/.gitkeep
 clips/*
-!clips/opener.txt
-!clips/closer.txt
+!clips/diane.txt
 __pycache__/

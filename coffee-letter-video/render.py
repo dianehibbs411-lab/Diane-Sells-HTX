@@ -3,39 +3,58 @@
 
     python3 render.py properties/123-main.json
 
-Needs Python 3.9+, Pillow and FFmpeg. See README.md.
+One unbroken take of Diane runs the whole way through. She opens full screen,
+eases into a small corner bubble while the homeowner's photos move behind her,
+then eases back to full screen for the close. Needs Python 3.9+, Pillow and
+FFmpeg. See README.md.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+from collections import deque
+from concurrent.futures import ProcessPoolExecutor
 from datetime import date
 from pathlib import Path
 
 try:
-    from PIL import Image, ImageDraw, ImageFont, ImageOps
+    from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 except ImportError:
     sys.exit("Pillow is missing. Run: python3 -m pip install -r requirements.txt")
 
 ROOT = Path(__file__).resolve().parent
 W, H, FPS = 1080, 1920, 30
-MARGIN = 84
-XFADE = 0.4          # seconds of picture crossfade between sections
-CARD_SECONDS = 11.0
-END_SECONDS = 3.2
-VOICE_LUFS, BED_LUFS = -16, -25
-TARGET_RANGE = (30, 38)
+MARGIN = 72
+
+# Timing, in seconds
+MORPH = 1.5          # Diane easing between full screen and the corner bubble
+DISSOLVE = 1.2       # one home photo into the next
+STAT_GAP = 1.1       # second stat pill follows the first
+STAT_HOLD = 7.5
+END_FADE = 0.9
+END_SECONDS = 3.4
+TARGET_RANGE = (30, 40)
+
+# Layout. The caption pill never moves or changes size.
+CAPTION = (MARGIN, 1316, W - MARGIN, 1490)
+BUBBLE = (W - MARGIN - 290, 1530, W - MARGIN, 1850)
+BUBBLE_RADIUS = 60
+PHOTO_H, PHOTO_FADE = 1380, 460
+STATS_TOP = 170
+
+VOICE_LUFS, BED_LUFS = -16, -37
 
 PINK = (255, 103, 196)
-CHARCOAL = (47, 47, 47)
-DARK = (30, 30, 31)
-OFFWHITE = (244, 242, 238)
-MUTED = (200, 197, 191)
+DARK = (24, 24, 26)
+WHITE = (255, 255, 255)
+SOFT = (222, 220, 216)
+PILL = (18, 18, 20, 190)
 
 END_CARD = {
     "name": "Diane Hibbs",
@@ -97,41 +116,223 @@ def load_config(path):
         raise Problem('"off_market_date" must look like 2026-03-14')
     if off > date.today():
         raise Problem(f"off_market_date {off} is in the future")
-    c["since"] = off.strftime("%B %Y")
 
-    stats = raw.get("stats")
-    if not isinstance(stats, list) or not 3 <= len(stats) <= 4:
-        raise Problem('"stats" needs 3 or 4 entries')
+    stats = raw.get("neighborhood_stats")
+    if not isinstance(stats, list) or not 1 <= len(stats) <= 2:
+        raise Problem('"neighborhood_stats" needs 1 or 2 entries')
     c["stats"] = []
     for i, s in enumerate(stats, 1):
         if not isinstance(s, dict):
-            raise Problem(f'stat {i} needs a "label" and a "value"')
-        label, value = s.get("label"), s.get("value")
+            raise Problem(f'stat {i} needs a "value" and a "label"')
+        value, label = s.get("value"), s.get("label")
         if value is None or not str(value).strip() or not str(label or "").strip():
-            raise Problem(f"stat {i} is missing its label or value. "
+            raise Problem(f"stat {i} is missing its value or label. "
                           "Nothing is filled in for you.")
-        c["stats"].append((check_text(str(label), f"stat {i} label"),
-                           check_text(str(value), f"stat {i} value")))
-    c["source"] = check_text(str(raw.get("stats_source") or ""), "stats_source")
-    if not c["source"]:
-        warn('no "stats_source", so the card will not say where the numbers came from.')
+        for blank, real in (("{subdivision}", c["subdivision"]), ("{month}", off.strftime("%B")),
+                            ("{month_year}", off.strftime("%B %Y"))):
+            label = str(label).replace(blank, real)
+        c["stats"].append((check_text(str(value), f"stat {i} value"),
+                           check_text(label, f"stat {i} label")))
 
-    for key in ("front_photo", "opener_clip", "closer_clip"):
-        if not raw.get(key):
-            raise Problem(f'"{key}" is missing from {path.name}')
-        c[key] = (ROOT / raw[key]).resolve()   # absolute paths also work
-        if not c[key].is_file():
-            raise Problem(f"{key}: no file at {c[key]}")
-        if not c["sample"] and (ROOT / "sample") in c[key].parents:
-            raise Problem(f"{key} still points at the sample folder")
+    def find(key, value):
+        p = (ROOT / str(value)).resolve()   # absolute paths also work
+        if not p.is_file():
+            raise Problem(f"{key}: no file at {p}")
+        return p
 
-    c["focus"] = raw.get("photo_focus", 0.5)
-    if not isinstance(c["focus"], (int, float)) or not 0 <= c["focus"] <= 1:
-        raise Problem('"photo_focus" must be between 0 (left) and 1 (right)')
+    photos = raw.get("home_photos")
+    if not isinstance(photos, list) or not photos:
+        raise Problem('"home_photos" needs at least one photo, front of the house first')
+    c["photos"] = [find("home_photos", p) for p in photos]
+    if not raw.get("diane_clip"):
+        raise Problem(f'"diane_clip" is missing from {path.name}')
+    c["clip"] = find("diane_clip", raw["diane_clip"])
+    c["face"] = raw.get("face_center", [0.5, 0.36])
+    if (not isinstance(c["face"], list) or len(c["face"]) != 2
+            or not all(isinstance(x, (int, float)) and 0 <= x <= 1 for x in c["face"])):
+        raise Problem('"face_center" must be two numbers from 0 to 1, such as [0.5, 0.36]')
     c["output"] = (ROOT / (raw.get("output_path") or f"output/{path.stem}.mp4")).resolve()
     if c["output"].suffix.lower() != ".mp4":
         raise Problem('"output_path" must end in .mp4')
     return c
+
+
+# ---------------------------------------------------------------- script and captions
+
+MARKERS = ("photos", "stats", "close")
+CAP_SIZE, CAP_TEXT_W = 52, CAPTION[2] - CAPTION[0] - 96
+
+WEAK_ENDINGS = set("a an the and or but so to of in on at for with from your my i i'm we "
+                   "just if whose that what local is was it's could can quick good".split())
+
+
+def chunk(text):
+    """Split into short phrases, at most two caption lines, breaking where speech does."""
+    f = font("SemiBold", CAP_SIZE)
+    out = []
+    for sentence in re.split(r"(?<=[.!?])\s+", " ".join(text.split())):
+        words = sentence.split()
+        best = [(0, [])]   # best[i] = (cost, phrases) covering the first i words
+        for i in range(1, len(words) + 1):
+            options = []
+            for j in range(max(0, i - 8), i):
+                phrase = " ".join(words[j:i])
+                if i - j > 1 and len(wrap(phrase, f, CAP_TEXT_W)) > 2:
+                    continue
+                cost = best[j][0] + 4 + (i - j - 5) ** 2
+                if i < len(words):
+                    last = words[i - 1].lower().replace("\u2019", "'")
+                    cost += 14 if last in WEAK_ENDINGS else -6 if last[-1] in ",;:" else 0
+                options.append((cost, best[j][1] + [phrase]))
+            best.append(min(options, key=lambda o: o[0]))
+        out += best[-1][1]
+    return out
+
+
+def read_script(path):
+    """[(marker or None, sentence)] from the text file of what Diane says."""
+    out, marker = [], None
+    for piece in re.split(r"(\[\w+\])", path.read_text(encoding="utf-8-sig")):
+        m = re.fullmatch(r"\[(\w+)\]", piece)
+        if m:
+            marker = m.group(1).lower()
+            continue
+        for s in re.split(r"(?<=[.!?])\s+", " ".join(piece.split())):
+            if s:
+                out.append((marker, s))
+                marker = None
+    return out
+
+
+def parse_srt(path):
+    stamp = r"(\d+):(\d+):(\d+)[,.](\d+)"
+    cues = []
+    for block in re.split(r"\n\s*\n", path.read_text(encoding="utf-8-sig").replace("\r", "")):
+        m = re.search(stamp + r"\s*-->\s*" + stamp + r"[^\n]*\n(.+)", block, re.S)
+        if not m:
+            continue
+        g = [int(x) for x in m.groups()[:8]]
+        a, b = (g[i] * 3600 + g[i + 1] * 60 + g[i + 2] + g[i + 3] / 1000 for i in (0, 4))
+        text = " ".join(m.group(9).split())
+        tag = re.match(r"\[(\w+)\]\s*", text)
+        if tag:
+            text = text[tag.end():]
+        cues.append((a, b, tag and tag.group(1).lower(), text))
+    return cues
+
+
+def write_srt(path, cues):
+    def s(t):
+        ms = round(t * 1000)
+        return f"{ms // 3600000:02}:{ms // 60000 % 60:02}:{ms // 1000 % 60:02},{ms % 1000:03}"
+    path.write_text("\n".join(
+        f"{i}\n{s(a)} --> {s(b)}\n{'[' + m + '] ' if m else ''}{t}\n"
+        for i, (a, b, m, t) in enumerate(cues, 1)), encoding="utf-8")
+
+
+def speech_spans(media, dur):
+    """Where Diane is talking, found from the pauses in the leveled audio."""
+    log = run(["ffmpeg", "-hide_banner", "-i", media, "-vn",
+               "-af", "silencedetect=noise=-34dB:d=0.3", "-f", "null", "-"]).stderr
+    spans, pos = [], 0.0
+    for m in re.finditer(r"silence_(start|end): (-?[\d.]+)", log):
+        t = min(dur, max(0.0, float(m.group(2))))
+        if m.group(1) == "start":
+            if t - pos > 0.08:
+                spans.append((pos, t))
+            pos = dur
+        else:
+            pos = t
+    if dur - pos > 0.08:
+        spans.append((pos, dur))
+    return spans or [(0.0, dur)]
+
+
+def time_script(script, spans, name):
+    """Match each sentence to Diane's pauses, then time the phrases inside it.
+
+    Sentence lengths are estimated from the text. Among all ways to place the
+    sentence breaks, keep the one that fits those lengths and lands on real
+    pauses. Points without a pause are allowed, for when she runs on.
+    """
+    words = sum(len(s.split()) for _, s in script)
+    talk = sum(b - a for a, b in spans)
+    pace = words / talk
+    if not 1.5 <= pace <= 4.5:
+        warn(f"{name} works out to {pace:.1f} words a second. "
+             "Check that it matches what was actually said.")
+
+    # Candidate breaks: (talk time so far, end of speech, start of speech, pause)
+    points, done = [(0.0, spans[0][0], spans[0][0], 0.0)], 0.0
+    for i, (a, b) in enumerate(spans):
+        for k in range(1, int((b - a) / 0.2)):
+            points.append((done + k * 0.2, a + k * 0.2, a + k * 0.2, 0.0))
+        done += b - a
+        nxt = spans[i + 1][0] if i + 1 < len(spans) else b
+        points.append((done, b, nxt, nxt - b))
+
+    def size(s):
+        return len(s) + 4
+    total = sum(size(s) for _, s in script)
+    best = {0: (0.0, [0])}
+    for _, s in script:
+        want, step = talk * size(s) / total, {}
+        for j in range(1, len(points)):
+            options = [(cost + (points[j][0] - points[i][0] - want) ** 2 / want
+                        - 1.2 * min(points[j][3], 0.6), path + [j])
+                       for i, (cost, path) in best.items() if i < j]
+            if options:
+                step[j] = min(options)
+        best = step
+    if len(points) - 1 not in best:
+        raise Problem(f"{name} has more sentences than the recording has room for")
+    path = best[len(points) - 1][1]
+
+    def at(x, ending):
+        for a, b in spans:
+            if x < b - a - 1e-6 or (ending and x <= b - a + 1e-6):
+                return a + x
+            x -= b - a
+        return spans[-1][1]
+
+    cues = []
+    for (marker, s), i, j in zip(script, path, path[1:]):
+        parts = chunk(s)
+        t0, t1 = points[i][0], points[j][0]
+        whole, pos = sum(map(len, parts)), 0
+        for p in parts:
+            cues.append((at(t0 + (t1 - t0) * pos / whole, False),
+                         at(t0 + (t1 - t0) * (pos + len(p)) / whole, True), marker, p))
+            pos, marker = pos + len(p), None
+    return cues
+
+
+def get_cues(c, wav, dur, silent):
+    srt, txt = c["clip"].with_suffix(".srt"), c["clip"].with_suffix(".txt")
+    if srt.is_file():
+        cues, used = parse_srt(srt), srt
+    elif txt.is_file():
+        script, used = read_script(txt), txt
+        if not script:
+            raise Problem(f"{txt.name} is empty")
+        cues = time_script(script, [(0.0, dur)] if silent else speech_spans(wav, dur), txt.name)
+        write_srt(c["output"].with_suffix(".captions.srt"), cues)
+    else:
+        raise Problem(f"No captions for {c['clip'].name}. Put the words you said in {txt}")
+
+    marks = [(m, a) for a, _, m, _ in cues if m]
+    if tuple(m for m, _ in marks) != MARKERS:
+        raise Problem(f"{used.name} needs [photos], [stats] and [close], once each, in that order")
+    if re.search(r"starbucks|gift card", " ".join(t for *_, t in cues), re.I):
+        warn("the script mentions the gift card again.")
+    final = []
+    for a, b, _, t in cues:
+        parts = chunk(check_text(t, f"Caption in {used.name}"))
+        whole, pos = sum(map(len, parts)), 0
+        for p in parts:
+            final.append((a + (b - a) * pos / whole, p))
+            pos += len(p)
+    return final, dict(marks)
 
 
 # ---------------------------------------------------------------- drawing
@@ -141,9 +342,8 @@ _fonts = {}
 
 def font(name, size):
     if (name, size) not in _fonts:
-        ext = "ttf" if name.startswith("Lora") else "otf"
         _fonts[name, size] = ImageFont.truetype(
-            str(ROOT / "assets/fonts" / f"{name}.{ext}"), size)
+            str(ROOT / "assets/fonts" / f"Inter-{name}.otf"), size)
     return _fonts[name, size]
 
 
@@ -169,22 +369,25 @@ def fit(text, name, sizes, width, max_lines=1):
     raise Problem(f'"{text}" is too long to read on a phone. Please shorten it.')
 
 
-def balance(lines, f, width):
-    """Narrow the wrap until lines are even, so no single word is left alone."""
-    text, n = " ".join(lines), len(lines)
+def balance(text, f, width):
+    """Wrap, then even out the line lengths so no single word is left alone."""
+    lines = wrap(text, f, width)
     while len(lines) > 1 and width > 200:
         tighter = wrap(text, f, width - 10)
-        if len(tighter) > n or max(map(f.getlength, tighter)) > width - 10:
+        if len(tighter) > len(lines) or max(map(f.getlength, tighter)) > width - 10:
             break
         lines, width = tighter, width - 10
     return lines
 
 
-def draw_lines(d, x, y, lines, f, fill, leading=1.2, anchor="la"):
-    for line in lines:
-        d.text((x, y), line, font=f, fill=fill, anchor=anchor)
-        y += round(f.size * leading)
-    return y
+def fit(text, name, sizes, width, max_lines=1):
+    """Largest size that fits. Raises rather than letting text run off screen."""
+    for size in sizes:
+        f = font(name, size)
+        lines = balance(text, f, width)
+        if len(lines) <= max_lines and all(f.getlength(x) <= width for x in lines):
+            return f, lines
+    raise Problem(f'"{text}" is too long to read on a phone. Please shorten it.')
 
 
 def layer():
@@ -199,7 +402,7 @@ def sprite(img):
 
 def paste(frame, spr, opacity=1.0, dy=0.0):
     img, (x, y) = spr
-    if opacity <= 0:
+    if opacity <= 0.003:
         return
     mask = img.getchannel("A")
     if opacity < 1:
@@ -208,18 +411,24 @@ def paste(frame, spr, opacity=1.0, dy=0.0):
 
 
 def ease(t, start, length):
+    """0 to 1 with zero speed and zero acceleration at both ends."""
     p = min(1.0, max(0.0, (t - start) / length))
-    return p * p * (3 - 2 * p)
+    return p * p * p * (p * (6 * p - 15) + 10)
 
 
-def sample_tag():
-    im = layer()
-    d = ImageDraw.Draw(im)
-    f = font("Inter-Bold", 30)
-    half = f.getlength("SAMPLE DATA") / 2 + 30
-    d.rounded_rectangle((W / 2 - half, 56, W / 2 + half, 116), 30, fill=PINK)
-    d.text((W / 2, 86), "SAMPLE DATA", font=f, fill=DARK, anchor="mm")
-    return im
+def rounded_mask(w, h, r, scale=3):
+    m = Image.new("L", (w * scale, h * scale), 0)
+    ImageDraw.Draw(m).rounded_rectangle((0, 0, w * scale - 1, h * scale - 1), r * scale, fill=255)
+    return m.resize((w, h), Image.LANCZOS)
+
+
+def soft_shadow(box, radius, blur, alpha):
+    im = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(im).rounded_rectangle(box, radius, fill=alpha)
+    im = im.filter(ImageFilter.GaussianBlur(blur))
+    out = layer()
+    out.putalpha(im)
+    return out
 
 
 def load_photo(path):
@@ -232,253 +441,250 @@ def load_photo(path):
         im = ImageOps.exif_transpose(Image.open(path)).convert("RGB")
     except Exception:
         raise Problem(f"Could not open the photo {path.name}. Save it as a JPG and try again.")
-    if im.width < 1000:
-        warn(f"the house photo is only {im.width} pixels wide and may look soft.")
-    im.thumbnail((2600, 2600), Image.LANCZOS)
+    if min(im.size) < 700:
+        warn(f"{path.name} is only {im.width}x{im.height} and may look soft.")
+    im.thumbnail((2800, 2800), Image.LANCZOS)
     return im
 
 
-def photo_crop(im, h, zoom, focus):
-    scale = min(im.width / W, im.height / h) / zoom
-    bw, bh = W * scale, h * scale
-    x, y = (im.width - bw) * focus, (im.height - bh) * 0.5
-    return im.resize((W, h), Image.BICUBIC, box=(x, y, x + bw, y + bh))
+def vertical_gradient(stops):
+    """An L image, W x H, from [(y, alpha), ...]."""
+    col = Image.new("L", (1, H))
+    for y in range(H):
+        for (y0, a0), (y1, a1) in zip(stops, stops[1:]):
+            if y0 <= y <= y1:
+                k = (y - y0) / max(1, y1 - y0)
+                col.putpixel((0, y), round(a0 + (a1 - a0) * k * k * (3 - 2 * k)))
+                break
+    return col.resize((W, H))
 
 
-PHOTO_TALL, PHOTO_SHORT = 1120, 620
+class Scene:
+    """Everything needed to draw any frame on its own, so frames can run in parallel."""
 
+    def __init__(self, c, cues, marks, talk_len, total):
+        self.talk_len, self.total = talk_len, total
+        self.cues, self.face = cues, c["face"]
+        self.t_out = marks["photos"] - 0.35
+        self.t_back = marks["close"] - 0.35
+        self.t_stats = marks["stats"] + 0.2
+        # Photos have to outlast the move back to full screen
+        span = self.t_back + MORPH - self.t_out
+        if self.t_back - self.t_out < 2 * MORPH:
+            raise Problem("[photos] and [close] are too close together in the script")
+        photos = c["photos"]
+        most = max(1, int(span / 3.5))
+        if len(photos) > most:
+            warn(f"using the first {most} of {len(photos)} photos so each stays up long enough.")
+            photos = photos[:most]
+        self.each = span / len(photos)
+        self.photos = [load_photo(p) for p in photos]
+        self.backs = []
+        for im in self.photos:
+            b = ImageOps.fit(im, (135, 240)).filter(ImageFilter.GaussianBlur(9))
+            self.backs.append(b.resize((W, H), Image.BICUBIC).point(lambda v: round(v * 0.42)))
+        self.photo_mask = vertical_gradient(
+            [(0, 255), (PHOTO_H - PHOTO_FADE, 255), (PHOTO_H, 0), (H, 0)]).crop((0, 0, W, PHOTO_H))
+        self.scrim = vertical_gradient([(0, 120), (560, 50), (900, 50), (1320, 120), (H, 150)])
+        self.cam_scrim = vertical_gradient([(0, 0), (1050, 0), (1400, 110), (H, 150)])
+        self.black = Image.new("RGB", (W, H), (0, 0, 0))
 
-def card_frames(c, total_s):
-    """Photo and address first, then the photo settles up top and the card builds."""
-    photo = load_photo(c["front_photo"])
-    street, _, city = (p.strip() for p in c["address"].partition(","))
-    inner = W - 2 * MARGIN
+        x0, y0, x1, y1 = BUBBLE
+        self.bubble_mask = rounded_mask(x1 - x0, y1 - y0, BUBBLE_RADIUS)
+        self.shadow = sprite(soft_shadow((x0, y0 + 8, x1, y1 + 8), BUBBLE_RADIUS, 22, 150))
+        self.tag = self.draw_address(c)
+        self.stats = self.draw_stats(c["stats"])
+        self.pill = self.draw_caption_pill()
+        self.words = [self.draw_caption(t) for _, t in cues]
+        self.end = self.draw_end_card()
 
-    intro = layer()
-    d = ImageDraw.Draw(intro)
-    d.rectangle((MARGIN, 1210, MARGIN + 96, 1216), fill=PINK)
-    f, lines = fit(street, "Lora-SemiBold", range(100, 62, -4), inner, 2)
-    y = draw_lines(d, MARGIN, 1250, lines, f, OFFWHITE, 1.15)
-    f, lines = fit(c["subdivision"], "Inter-SemiBold", range(54, 38, -2), inner, 2)
-    y = draw_lines(d, MARGIN, y + 26, lines, f, OFFWHITE)
-    if city:
-        f, lines = fit(city, "Inter-Medium", range(42, 30, -2), inner, 2)
-        draw_lines(d, MARGIN, y + 8, lines, f, MUTED)
-    intro = sprite(intro)
-
-    # Address stays on the photo while the card is up.
-    strip = layer()
-    d = ImageDraw.Draw(strip)
-    for i in range(260):
-        d.line((0, PHOTO_SHORT - 260 + i, W, PHOTO_SHORT - 260 + i),
-               fill=(0, 0, 0, round(215 * (i / 260) ** 0.8)))
-    f, lines = fit(street, "Inter-SemiBold", range(50, 34, -2), inner)
-    d.text((MARGIN, PHOTO_SHORT - 40), lines[0], font=f, fill=OFFWHITE, anchor="ls")
-    strip = sprite(strip)
-
-    title = layer()
-    d = ImageDraw.Draw(title)
-    d.rectangle((MARGIN, 684, MARGIN + 96, 690), fill=PINK)
-    f, lines = fit(f"What\u2019s happened in {c['subdivision']} since {c['since']}",
-                   "Lora-SemiBold", range(68, 50, -2), inner, 3)
-    lines = balance(lines, f, inner)
-    y = draw_lines(d, MARGIN, 712, lines, f, OFFWHITE, 1.18)
-    title = sprite(title)
-
-    top, bottom = y + 30, 1752
-    row_h = min(210, (bottom - top) // len(c["stats"]))
-    panel_bottom = top + row_h * len(c["stats"])
-    panel = layer()
-    ImageDraw.Draw(panel).rounded_rectangle(
-        (MARGIN - 30, top, W - MARGIN + 30, panel_bottom), 36, fill=CHARCOAL)
-    panel = sprite(panel)
-
-    rows = []
-    for i, (label, value) in enumerate(c["stats"]):
+    def draw_address(self, c):
+        """Bottom left, beside Diane."""
         im = layer()
         d = ImageDraw.Draw(im)
-        mid = top + row_h * i + row_h / 2
-        if i:
-            d.rectangle((MARGIN + 10, mid - row_h / 2, W - MARGIN - 10, mid - row_h / 2 + 1),
-                        fill=(92, 92, 92))
-        x0, x1 = MARGIN + 14, W - MARGIN - 14
-        vf, vl = fit(value, "Inter-Bold", range(96, 46, -2), x1 - x0)
-        beside = x1 - x0 - vf.getlength(vl[0]) - 36
-        if beside >= 300:
-            lf, ll = fit(label, "Inter-Medium", range(42, 32, -2), beside, 3)
-            draw_lines(d, x0, mid - (len(ll) - 1) * lf.size * 0.6, ll, lf, MUTED, 1.2, "lm")
-            d.text((x1, mid), vl[0], font=vf, fill=(255, 255, 255), anchor="rm")
-        else:   # long value, such as a price range: label on top, value full width
-            vf, vl = fit(value, "Inter-Bold", range(76, 46, -2), x1 - x0)
-            lf, ll = fit(label, "Inter-Medium", range(38, 30, -2), x1 - x0)
-            d.text((x0, mid - 46), ll[0], font=lf, fill=MUTED, anchor="lm")
-            d.text((x0, mid + 28), vl[0], font=vf, fill=(255, 255, 255), anchor="lm")
-        rows.append(sprite(im))
+        width = BUBBLE[0] - MARGIN - 64
+        street = c["address"].partition(",")[0].strip()
+        f, lines = fit(street, "SemiBold", range(50, 36, -2), width, 2)
+        g, sub = fit(c["subdivision"], "Medium", range(36, 28, -2), width, 2)
+        tall = len(lines) * f.size * 1.2 + 14 + len(sub) * g.size * 1.25
+        y = (BUBBLE[1] + BUBBLE[3]) / 2 - tall / 2
+        for line in lines:
+            d.text((MARGIN + 8, y), line, font=f, fill=WHITE)
+            y += f.size * 1.2
+        y += 14
+        for line in sub:
+            d.text((MARGIN + 8, y), line, font=g, fill=SOFT)
+            y += g.size * 1.25
+        return sprite(im)
 
-    note = None
-    if c["source"]:
-        note = layer()
-        f, lines = fit("Source: " + c["source"], "Inter-Medium", range(30, 24, -1), inner, 2)
-        draw_lines(ImageDraw.Draw(note), MARGIN, panel_bottom + 28, lines, f, MUTED)
-        note = sprite(note)
-    tag = sprite(sample_tag()) if c["sample"] else None
+    def draw_stats(self, stats):
+        """Floating pills. Both share one width, sized from the text plus real padding."""
+        pad_x, pad_y, gap, tick = 52, 36, 30, 6
+        room = W - 2 * MARGIN - 2 * pad_x - tick - 28
+        rows = []
+        for value, label in stats:
+            if font("Bold", 64).getlength(value) <= room * 0.5:      # "4  homes sold nearby"
+                vf, _ = fit(value, "Bold", range(84, 62, -2), room * 0.5)
+                lf, ll = fit(label, "Medium", range(42, 32, -2),
+                             room - vf.getlength(value) - gap, 2)
+                rows.append((False, vf, value, lf, ll))
+            else:                                    # a price range: value above its label
+                vf, _ = fit(value, "Bold", range(66, 46, -2), room)
+                lf, ll = fit(label, "Medium", range(38, 32, -2), room, 2)
+                rows.append((True, vf, value, lf, ll))
 
-    move = 3.0
-    for n in range(round(total_s * FPS)):
+        def across(row, column):
+            stacked, vf, value, lf, ll = row
+            words = max(map(lf.getlength, ll))
+            return max(vf.getlength(value), words) if stacked else column + gap + words
+
+        # Line the labels up in one column when there is room to
+        column = max([r[1].getlength(r[2]) for r in rows if not r[0]], default=0)
+        aligned = all(across(r, column) <= room for r in rows)
+        need = max(across(r, column if aligned else r[1].getlength(r[2])) for r in rows)
+        wide = need + 2 * pad_x + tick + 28
+        out, y = [], STATS_TOP
+        for stacked, vf, value, lf, ll in rows:
+            words_h = len(ll) * lf.size * 1.26
+            tall = (vf.size * 1.25 + words_h if stacked else max(vf.size, words_h)) + 2 * pad_y
+            box = ((W - wide) / 2, y, (W + wide) / 2, y + tall)
+            im = soft_shadow((box[0], box[1] + 8, box[2], box[3] + 8), 44, 22, 90)
+            plate = layer()
+            d = ImageDraw.Draw(plate)
+            d.rounded_rectangle(box, 44, fill=PILL)
+            x, mid = box[0] + pad_x, y + tall / 2
+            bar = tall / 2 - pad_y if stacked else 28
+            d.rounded_rectangle((x, mid - bar, x + tick, mid + bar), 3, fill=PINK)
+            x += tick + 28
+            if stacked:
+                d.text((x, y + pad_y + vf.size * 0.55), value, font=vf, fill=WHITE, anchor="lm")
+                mid = y + tall - pad_y - words_h / 2
+            else:
+                d.text((x, mid), value, font=vf, fill=WHITE, anchor="lm")
+                x += (column if aligned else vf.getlength(value)) + gap
+            for i, line in enumerate(ll):
+                d.text((x, mid + (i - (len(ll) - 1) / 2) * lf.size * 1.26), line,
+                       font=lf, fill=WHITE, anchor="lm")
+            out.append(sprite(Image.alpha_composite(im, plate)))
+            y += tall + 24
+        return out
+
+    def draw_caption_pill(self):
+        im = layer()
+        ImageDraw.Draw(im).rounded_rectangle(CAPTION, 44, fill=PILL)
+        return sprite(im)
+
+    def draw_caption(self, text):
+        f = font("SemiBold", CAP_SIZE)
+        lines = balance(text, f, CAP_TEXT_W)
+        im = layer()
+        d = ImageDraw.Draw(im)
+        mid = (CAPTION[1] + CAPTION[3]) / 2
+        for i, line in enumerate(lines):
+            d.text((W / 2, mid + (i - (len(lines) - 1) / 2) * CAP_SIZE * 1.26), line,
+                   font=f, fill=WHITE, anchor="mm")
+        return sprite(im)
+
+    def draw_end_card(self):
+        im = Image.blend(self.backs[0], Image.new("RGB", (W, H), DARK), 0.72)
+        d = ImageDraw.Draw(im)
+        # Broker name stays at least half the size of the agent name, the TREC
+        # advertising minimum (22 TAC 535.155).
+        for y, key, name, size, color in ((690, "name", "Bold", 100, WHITE),
+                                          (815, "broker", "Medium", 52, SOFT),
+                                          (1105, "phone", "SemiBold", 62, WHITE),
+                                          (1215, "site", "Medium", 46, SOFT)):
+            d.text((W / 2, y), END_CARD[key], font=font(name, size), fill=color, anchor="mm")
+        d.rounded_rectangle((W / 2 - 44, 958, W / 2 + 44, 963), 2, fill=PINK)
+        return im
+
+    def photo(self, i, t):
+        """Slow push and drift, alternating direction. Motion runs through the dissolves."""
+        im = self.photos[i]
+        life = self.each + DISSOLVE
+        k = min(1.0, max(0.0, (t - self.t_out - i * self.each) / life))
+        zoom = 1.03 + 0.09 * (k if i % 2 == 0 else 1 - k)
+        across = 0.34 + 0.32 * k if i % 2 == 0 else 0.66 - 0.32 * k
+        s = min(im.width / W, im.height / PHOTO_H) / zoom
+        bw, bh = W * s, PHOTO_H * s
+        x, y = (im.width - bw) * across, (im.height - bh) * 0.5
+        sharp = im.resize((W, PHOTO_H), Image.BICUBIC, box=(x, y, x + bw, y + bh))
+        out = self.backs[i].copy()
+        out.paste(sharp, (0, 0), self.photo_mask)
+        return out
+
+    def background(self, t):
+        u = max(0.0, t - self.t_out)
+        i = min(len(self.photos) - 1, int(u / self.each))
+        fr = self.photo(i, t)
+        into = u - i * self.each
+        if i and into < DISSOLVE:
+            fr = Image.blend(self.photo(i - 1, t), fr, ease(into, 0, DISSOLVE))
+        fr.paste(self.black, (0, 0), self.scrim)
+        return fr
+
+    def place_diane(self, fr, cam, p):
+        """p = 0 is full screen, p = 1 is the corner bubble."""
+        bw, bh = BUBBLE[2] - BUBBLE[0], BUBBLE[3] - BUBBLE[1]
+        box = [round(a + (b - a) * p) for a, b in zip((0, 0, W, H), BUBBLE)]
+        w, h = box[2] - box[0], box[3] - box[1]
+        # The bubble shows head and shoulders: a tighter crop around her face
+        tw = W * 0.72
+        th = tw * bh / bw
+        fx = min(max(self.face[0] * W - tw / 2, 0), W - tw)
+        fy = min(max(self.face[1] * H - th * 0.46, 0), H - th)
+        cw = W + (tw - W) * p
+        ch = cw * h / w
+        if ch > H:
+            ch, cw = H, H * w / h
+        x = min(max(fx * p + (W - cw) / 2 * (1 - p), 0), W - cw)
+        y = min(max(fy * p + (H - ch) / 2 * (1 - p), 0), H - ch)
+        im = cam.resize((w, h), Image.BICUBIC, box=(x, y, x + cw, y + ch), reducing_gap=2.0)
+        mask = self.bubble_mask if p == 1 else rounded_mask(w, h, round(BUBBLE_RADIUS * min(1, p * 4)), 2)
+        paste(fr, self.shadow, max(0.0, p * 4 - 3))
+        fr.paste(im, box[:2], mask)
+
+    def frame(self, n, cam):
         t = n / FPS
-        p = ease(t, move, 0.9)
-        fr = Image.new("RGB", (W, H), DARK)
-        h = round(PHOTO_TALL + (PHOTO_SHORT - PHOTO_TALL) * p)
-        fr.paste(photo_crop(photo, h, 1 + 0.05 * t / total_s, c["focus"]), (0, 0))
-        show = ease(t, 0.35, 0.6)
-        paste(fr, intro, show * (1 - ease(t, move, 0.35)), 24 * (1 - show))
-        paste(fr, strip, ease(t, move + 0.85, 0.4))
-        paste(fr, title, ease(t, move + 0.45, 0.5))
-        paste(fr, panel, ease(t, move + 0.7, 0.5))
-        for i, r in enumerate(rows):
-            a = ease(t, move + 1.0 + 0.3 * i, 0.5)
-            paste(fr, r, a, 20 * (1 - a))
-        if note:
-            paste(fr, note, ease(t, move + 1.2 + 0.3 * len(rows), 0.5))
-        if tag:
-            paste(fr, tag)
-        yield fr
-
-
-def end_card(c):
-    im = Image.new("RGB", (W, H), DARK)
-    d = ImageDraw.Draw(im)
-    # Broker name is kept at more than half the size of the agent name,
-    # the TREC advertising minimum (22 TAC 535.155).
-    d.text((W / 2, 760), END_CARD["name"], font=font("Lora-SemiBold", 116), fill=OFFWHITE, anchor="mm")
-    d.text((W / 2, 872), END_CARD["broker"], font=font("Inter-SemiBold", 62), fill=OFFWHITE, anchor="mm")
-    d.rectangle((W / 2 - 60, 958, W / 2 + 60, 963), fill=PINK)
-    d.text((W / 2, 1060), END_CARD["phone"], font=font("Inter-SemiBold", 68), fill=OFFWHITE, anchor="mm")
-    d.text((W / 2, 1160), END_CARD["site"], font=font("Inter-Medium", 54), fill=OFFWHITE, anchor="mm")
-    if c["sample"]:
-        t = sample_tag()
-        im.paste(t, (0, 0), t)
-    return im
-
-
-# ---------------------------------------------------------------- captions
-
-CAP_SIZE, CAP_WIDTH, CAP_BOTTOM = 60, 860, 1610
-
-
-WEAK_ENDINGS = set("a an the and or but so to of in on at for with from your my i i'm we "
-                   "just if whose that what local is was it's could can quick".split())
-
-
-def chunk(text):
-    """Split into short phrases, at most two caption lines, breaking where speech does."""
-    f = font("Inter-SemiBold", CAP_SIZE)
-    out = []
-    for sentence in re.split(r"(?<=[.!?])\s+", " ".join(text.split())):
-        words = sentence.split()
-        best = [(0, [])]   # best[i] = (cost, phrases) covering the first i words
-        for i in range(1, len(words) + 1):
-            options = []
-            for j in range(max(0, i - 8), i):
-                phrase = " ".join(words[j:i])
-                if i - j > 1 and len(wrap(phrase, f, CAP_WIDTH)) > 2:
-                    continue
-                cost = best[j][0] + 4 + (i - j - 5) ** 2
-                if i < len(words):
-                    last = words[i - 1].lower().replace("\u2019", "'")
-                    cost += 14 if last in WEAK_ENDINGS else -6 if last[-1] in ",;:" else 0
-                options.append((cost, best[j][1] + [phrase]))
-            best.append(min(options, key=lambda o: o[0]))
-        out += best[-1][1]
-    return out
-
-
-def parse_srt(path):
-    stamp = r"(\d+):(\d+):(\d+)[,.](\d+)"
-    cues = []
-    for block in re.split(r"\n\s*\n", path.read_text(encoding="utf-8-sig").replace("\r", "")):
-        m = re.search(stamp + r"\s*-->\s*" + stamp + r"[^\n]*\n(.+)", block, re.S)
-        if not m:
-            continue
-        g = [int(x) for x in m.groups()[:8]]
-        a, b = (g[i] * 3600 + g[i + 1] * 60 + g[i + 2] + g[i + 3] / 1000 for i in (0, 4))
-        parts = chunk(m.group(9))
-        total, pos = sum(map(len, parts)), 0
-        for p in parts:
-            cues.append((a + (b - a) * pos / total, a + (b - a) * (pos + len(p)) / total, p))
-            pos += len(p)
-    if not cues:
-        raise Problem(f"{path.name} has no captions in it")
-    return cues
-
-
-def speech_spans(media, dur):
-    """Where Diane is talking, found from the pauses in the leveled audio."""
-    log = run(["ffmpeg", "-hide_banner", "-i", media, "-vn",
-               "-af", "silencedetect=noise=-34dB:d=0.3", "-f", "null", "-"]).stderr
-    spans, pos = [], 0.0
-    for m in re.finditer(r"silence_(start|end): (-?[\d.]+)", log):
-        t = min(dur, max(0.0, float(m.group(2))))
-        if m.group(1) == "start":
-            if t - pos > 0.08:
-                spans.append((pos, t))
-            pos = dur
+        p = ease(t, self.t_out, MORPH) - ease(t, self.t_back, MORPH)
+        if p <= 0:
+            fr = cam
         else:
-            pos = t
-    if dur - pos > 0.08:
-        spans.append((pos, dur))
-    return spans or [(0.0, dur)]
+            fr = self.background(t)
+            paste(fr, self.tag, ease(t, self.t_out + 0.8, 0.7) - ease(t, self.t_back - 0.2, 0.6))
+            self.place_diane(fr, cam, p)
+        if p < 1:   # keep the lower third readable over full-screen video
+            fr.paste(self.black, (0, 0), self.cam_scrim.point(lambda v: round(v * (1 - p))))
+
+        off = min(self.t_stats + STAT_HOLD, self.t_back - 0.5)
+        for i, s in enumerate(self.stats):
+            a = ease(t, self.t_stats + i * STAT_GAP, 0.8)
+            paste(fr, s, a - ease(t, off, 0.7), 26 * (1 - a))
+
+        end = self.talk_len - END_FADE
+        up = ease(t, self.cues[0][0] - 0.1, 0.4)
+        paste(fr, self.pill, up)
+        now = max((i for i, (s, _) in enumerate(self.cues) if s <= t), default=None)
+        if now is not None:
+            a = ease(t, self.cues[now][0], 0.2)
+            if now:
+                paste(fr, self.words[now - 1], 1 - ease(t, self.cues[now][0], 0.14))
+            paste(fr, self.words[now], a)
+        if t > end:
+            fr = Image.blend(fr, self.end, ease(t, end, END_FADE))
+        return fr
 
 
-def time_script(text, spans, name):
-    parts = chunk(text)
-    if not parts:
-        raise Problem(f"{name} is empty")
-    talk = sum(b - a for a, b in spans)
-    pace = len(text.split()) / talk
-    if not 1.5 <= pace <= 4.5:
-        warn(f"{name} works out to {pace:.1f} words a second. "
-             "Check that it matches what was actually said.")
-
-    def at(x, ending):
-        for a, b in spans:
-            if x < b - a or (ending and x <= b - a + 1e-6):
-                return a + x
-            x -= b - a
-        return spans[-1][1]
-
-    weights = [len(p) + (6 if p[-1] in ".!?" else 0) for p in parts]
-    total, pos, cues = sum(weights), 0, []
-    for p, w in zip(parts, weights):
-        cues.append((at(talk * pos / total, False), at(talk * (pos + w) / total, True), p))
-        pos += w
-    return cues
+_scene = None
 
 
-def write_srt(path, cues):
-    def s(t):
-        ms = round(t * 1000)
-        return f"{ms // 3600000:02}:{ms // 60000 % 60:02}:{ms // 1000 % 60:02},{ms % 1000:03}"
-    path.write_text("\n".join(f"{i}\n{s(a)} --> {s(b)}\n{t}\n"
-                              for i, (a, b, t) in enumerate(cues, 1)), encoding="utf-8")
+def _start_worker(scene):
+    global _scene
+    _scene = scene
 
 
-def caption_png(text, path):
-    f = font("Inter-SemiBold", CAP_SIZE)
-    lines = wrap(text, f, CAP_WIDTH)
-    if len(lines) == 2:   # balance the two lines
-        words = text.split()
-        options = [(" ".join(words[:i]), " ".join(words[i:])) for i in range(1, len(words))]
-        lines = min(options, key=lambda o: max(map(f.getlength, o)))
-    lh = round(CAP_SIZE * 1.28)
-    bw = max(map(f.getlength, lines)) / 2 + 40
-    im = layer()
-    d = ImageDraw.Draw(im)
-    top = CAP_BOTTOM - lh * len(lines) - 44
-    d.rounded_rectangle((W / 2 - bw, top, W / 2 + bw, CAP_BOTTOM), 28, fill=(20, 20, 21, 215))
-    for i, line in enumerate(lines):
-        d.text((W / 2, top + 22 + lh * (i + 0.5)), line, font=f, fill=(255, 255, 255), anchor="mm")
-    im.save(path)
+def _draw(n, raw):
+    return _scene.frame(n, Image.frombytes("RGB", (W, H), raw)).tobytes()
 
 
 # ---------------------------------------------------------------- video
@@ -507,166 +713,131 @@ def level_filter(path, target):
             f"measured_thresh={m['input_thresh']}:offset={m['target_offset']},aresample=48000")
 
 
-MEZZ = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "12", "-pix_fmt", "yuv420p",
-        "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"]
-RGB_TO_709 = "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setsar=1"
-
-
-def talking_clip(c, key, tmp):
-    src = c[key]
-    v, a, dur = probe(src)
-    if not v:
-        raise Problem(f"{src.name} has no picture")
-
-    level = level_filter(src, VOICE_LUFS) if a else None
-    if level is None and not c["sample"]:
-        raise Problem(f"{src.name} has no sound. Check the microphone and record it again.")
-    wav = tmp / f"{key}.wav"
-    if level:
-        run(["ffmpeg", "-y", "-i", src, "-vn", "-af", f"{level},afade=t=in:d=0.03",
-             "-ac", "2", "-ar", "48000", "-t", dur, wav])
-    else:
-        run(["ffmpeg", "-y", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", dur, wav])
-
-    srt, txt = src.with_suffix(".srt"), src.with_suffix(".txt")
-    if srt.is_file():
-        cues, used = parse_srt(srt), srt
-    elif txt.is_file():
-        used = txt
-        spans = speech_spans(wav, dur) if level else [(0.0, dur)]
-        cues = time_script(txt.read_text(encoding="utf-8-sig"), spans, txt.name)
-        write_srt(c["output"].with_name(f"{src.stem}.captions.srt"), cues)
-    else:
-        raise Problem(f"No captions for {src.name}. Put the words you said in {txt}")
-    cues = [(s, e, check_text(t, f"Caption in {used.name}")) for s, e, t in cues]
-
+def camera_filter(v, name):
     rot = next((abs(int(float(s["rotation"]))) for s in v.get("side_data_list", [])
                 if "rotation" in s), 0)
     w, h = (v["height"], v["width"]) if rot % 180 == 90 else (v["width"], v["height"])
     if w > h:
-        warn(f"{src.name} was filmed sideways. Only the middle of it will show.")
-
+        warn(f"{name} was filmed sideways. Only the middle of it will show.")
     vf = []
     if v.get("color_transfer") in ("arib-std-b67", "smpte2084"):   # iPhone HDR
         if " zscale " in run(["ffmpeg", "-hide_banner", "-filters"]).stdout:
             vf += ["zscale=t=linear:npl=203", "format=gbrpf32le", "zscale=p=bt709",
                    "tonemap=mobius:desat=0", "zscale=t=bt709:m=bt709:r=tv"]
         else:
-            warn(f"{src.name} is HDR and this FFmpeg cannot convert it, so color may look flat. "
+            warn(f"{name} is HDR and this FFmpeg cannot convert it, so color may look flat. "
                  "Turn off HDR Video in the iPhone camera settings.")
-    vf += [f"scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos:"
-           "out_color_matrix=bt709:out_range=tv",
-           f"crop={W}:{H}", f"fps={FPS}", "setsar=1", "format=yuv420p"]
-
-    inputs, graph, last = ["-i", src], [f"[0:v]{','.join(vf)}[b0]"], "b0"
-    overlays = []
-    for i, (s, e, text) in enumerate(cues):
-        nxt = cues[i + 1][0] if i + 1 < len(cues) else dur
-        e = min(nxt, e + 0.5)           # hold through short pauses so it never flickers
-        png = tmp / f"{key}{i}.png"
-        caption_png(text, png)
-        overlays.append((png, f":enable='gte(t,{s:.3f})*lt(t,{e:.3f})'"))
-    if c["sample"]:
-        sample_tag().save(tmp / "tag.png")
-        overlays.append((tmp / "tag.png", ""))
-    for i, (png, when) in enumerate(overlays, 1):
-        inputs += ["-i", png]
-        graph.append(f"[{last}][{i}:v]overlay=0:0{when}[b{i}]")
-        last = f"b{i}"
-    out = tmp / f"{key}.mp4"
-    run(["ffmpeg", "-y", *inputs, "-filter_complex", ";".join(graph),
-         "-map", f"[{last}]", "-t", dur, *MEZZ, out])
-    return out, wav, probe(out)[2]
+    return ",".join(vf + [f"scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos",
+                          f"crop={W}:{H}", f"fps={FPS}", "format=rgb24"])
 
 
-def encode_frames(frames, out):
-    p = subprocess.Popen(
-        ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
-         "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-vf", RGB_TO_709, *MEZZ, str(out)],
-        stdin=subprocess.PIPE)
+def camera_frames(path, vf, count):
+    """Diane's frames in order. Holds the last one under the fade to the end card."""
+    size, last = W * H * 3, None
+    p = subprocess.Popen(["ffmpeg", "-loglevel", "error", "-i", str(path), "-an", "-vf", vf,
+                          "-f", "rawvideo", "-"], stdout=subprocess.PIPE)
     try:
-        for fr in frames:
-            p.stdin.write(fr.tobytes())
+        for _ in range(count):
+            raw = p.stdout.read(size)
+            if len(raw) == size:
+                last = raw
+            elif last is None:
+                raise Problem(f"FFmpeg could not read the picture in {path.name}")
+            yield last
     finally:
-        p.stdin.close()
-        code = p.wait()
-    if code:
-        raise Problem("FFmpeg could not encode the neighborhood card")
+        p.stdout.close()
+        p.kill()
+        p.wait()
+
+
+def draw_all(scene, source, sink):
+    workers = max(1, min(8, os.cpu_count() or 1))
+    with ProcessPoolExecutor(workers, initializer=_start_worker, initargs=(scene,)) as pool:
+        waiting = deque()
+        for n, raw in enumerate(source):
+            waiting.append(pool.submit(_draw, n, raw))
+            if len(waiting) >= workers * 2:
+                sink.write(waiting.popleft().result())
+        while waiting:
+            sink.write(waiting.popleft().result())
 
 
 def render(c, max_mb):
     c["output"].parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as t:
         tmp = Path(t)
-        print("1/4  Leveling and captioning your opener and closer")
-        opener, opener_wav, d1 = talking_clip(c, "opener_clip", tmp)
-        closer, closer_wav, d3 = talking_clip(c, "closer_clip", tmp)
-        if min(d1, d3) < 1.5:
-            raise Problem("The opener or closer is shorter than 1.5 seconds")
-
-        print("2/4  Drawing the neighborhood card")
-        card, end = tmp / "card.mp4", tmp / "end.mp4"
-        encode_frames(card_frames(c, CARD_SECONDS), card)
-        encode_frames([end_card(c)] * round(END_SECONDS * FPS), end)
-
-        print("3/4  Joining everything")
-        at_card = d1 - XFADE
-        at_closer = at_card + CARD_SECONDS - XFADE
-        at_end = at_closer + d3 - XFADE
-        total = at_end + END_SECONDS
-        bed = ROOT / "assets/ambient-bed.m4a"
-        # Music starts after Diane's last word and is gone before she speaks again.
-        bed_len = at_closer - d1
-        small = max_mb < 6
-        tail = ",scale=720:1280:flags=lanczos" if small else ""
-        g = [f"[{i}:v]settb=AVTB,fps={FPS},format=yuv420p[v{i}]" for i in range(4)]
-        g += [f"[v0][v1]xfade=fade:duration={XFADE}:offset={at_card:.3f}[x1]",
-              f"[x1][v2]xfade=fade:duration={XFADE}:offset={at_closer:.3f}[x2]",
-              f"[x2][v3]xfade=fade:duration={XFADE}:offset={at_end:.3f}{tail},setsar=1,format=yuv420p[v]",
-              f"[6:a]{level_filter(bed, BED_LUFS)},atrim=0:{bed_len:.3f},"
-              f"afade=t=in:d=1.0,afade=t=out:st={bed_len - 1.4:.3f}:d=1.4,"
-              f"adelay={round(d1 * 1000)}:all=1[m]",
-              f"[5:a]adelay={round(at_closer * 1000)}:all=1[c]",
-              "[4:a][m][c]amix=inputs=3:normalize=0:duration=longest,"
-              f"alimiter=limit=0.84:level=0,apad,atrim=0:{total:.3f}[a]"]
-        inputs = []
-        for p in (opener, card, closer, end, opener_wav, closer_wav):
-            inputs += ["-i", p]
-        inputs += ["-stream_loop", "-1", "-i", bed]
-
-        audio_k = 64 if small else 128
-        budget = max_mb * 0.92 * 8000 / total - audio_k
-        draft = tmp / "final.mp4"
-        for _ in range(4):
-            rate = round(min(5000, budget))
-            if rate < 200:
-                raise Problem(f"Cannot fit {total:.0f} seconds into {max_mb} MB")
-            run(["ffmpeg", "-y", *inputs, "-filter_complex", ";".join(g), "-map", "[v]", "-map", "[a]",
-                 "-c:v", "libx264", "-preset", "medium", "-profile:v", "high", "-crf", "20",
-                 "-maxrate", f"{rate}k", "-bufsize", f"{rate * 2}k",
-                 "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
-                 "-c:a", "aac", "-b:a", f"{audio_k}k", "-ar", "48000",
-                 "-t", f"{total:.3f}", "-movflags", "+faststart", draft])
-            mb = draft.stat().st_size / 1e6
-            if mb <= max_mb:
-                break
-            budget = rate * 0.85 * max_mb / mb
+        print("1/3  Leveling your voice and timing the captions")
+        src = c["clip"]
+        v, a, dur = probe(src)
+        if not v:
+            raise Problem(f"{src.name} has no picture")
+        level = level_filter(src, VOICE_LUFS) if a else None
+        if level is None and not c["sample"]:
+            raise Problem(f"{src.name} has no sound. Check the microphone and record it again.")
+        talk_len = dur + 0.5                 # a breath after her last word
+        total = talk_len + END_SECONDS - END_FADE
+        voice = tmp / "voice.wav"
+        if level:
+            run(["ffmpeg", "-y", "-i", src, "-vn", "-af", f"{level},afade=t=in:d=0.05,"
+                 f"afade=t=out:st={dur - 0.15:.3f}:d=0.15", "-ac", "2", "-ar", "48000", voice])
         else:
-            raise Problem(f"Could not get the video under {max_mb} MB")
+            warn("the clip has no voice, so captions are only evenly spaced. Fine for a test.")
+            run(["ffmpeg", "-y", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", dur, voice])
+        cues, marks = get_cues(c, voice, dur, level is None)
+        scene = Scene(c, cues, marks, talk_len + END_FADE, total)
 
-        print("4/4  Checking the finished file")
-        v, a, dur = probe(draft)
-        want = (720, 1280) if small else (W, H)
-        if (v["width"], v["height"], v["codec_name"], a["codec_name"]) != (*want, "h264", "aac"):
+        print("2/3  Drawing the video")
+        small = max_mb < 6
+        out_w, out_h = (720, 1280) if small else (W, H)
+        audio_k = 64 if small else 128
+        # bufsize of one second keeps the file inside the budget in a single pass
+        rate = round(min(5000, max_mb * 0.94 * 8000 / (total + 1) - audio_k))
+        if rate < 250:
+            raise Problem(f"Cannot fit {total:.0f} seconds into {max_mb} MB")
+        bed = ROOT / "assets/music-bed.m4a"
+        sound = (f"[2:a]{level_filter(bed, BED_LUFS)},atrim=0:{total:.3f},"
+                 f"afade=t=in:d=2.5,afade=t=out:st={total - 2.8:.3f}:d=2.8[m];"
+                 f"[1:a]apad,atrim=0:{total:.3f}[v];"
+                 "[v][m]amix=inputs=2:normalize=0,alimiter=limit=0.84:level=0[a]")
+        draft = tmp / "final.mp4"
+        enc = subprocess.Popen([str(x) for x in (
+            "ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
+            "-s", f"{W}x{H}", "-r", FPS, "-i", "-", "-i", voice, "-stream_loop", "-1", "-i", bed,
+            "-filter_complex", f"[0:v]scale={out_w}:{out_h}:flags=lanczos:out_color_matrix=bt709:"
+            f"out_range=tv,format=yuv420p,setsar=1[p];{sound}", "-map", "[p]", "-map", "[a]",
+            "-c:v", "libx264", "-preset", "medium", "-profile:v", "high", "-crf", "20",
+            "-maxrate", f"{rate}k", "-bufsize", f"{rate}k",
+            "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+            "-c:a", "aac", "-b:a", f"{audio_k}k", "-ar", "48000",
+            "-t", f"{total:.3f}", "-movflags", "+faststart", draft)], stdin=subprocess.PIPE)
+        try:
+            draw_all(scene, camera_frames(src, camera_filter(v, src.name), round(total * FPS)),
+                     enc.stdin)
+        except BrokenPipeError:
+            pass
+        finally:
+            try:
+                enc.stdin.close()
+            except BrokenPipeError:
+                pass
+            code = enc.wait()
+        if code:
+            raise Problem("FFmpeg could not encode the video")
+
+        print("3/3  Checking the finished file")
+        v, a, length = probe(draft)
+        if (v["width"], v["height"], v["codec_name"], a["codec_name"]) != (out_w, out_h, "h264", "aac"):
             raise Problem("The finished file did not come out in the expected format")
+        mb = draft.stat().st_size / 1e6
+        if mb > max_mb:
+            raise Problem(f"The video came out at {mb:.1f} MB, over the {max_mb} MB limit")
         shutil.copyfile(draft, c["output"])
 
-    print(f"\nDone: {c['output']}\n      {dur:.1f} seconds, {mb:.1f} MB, {want[0]}x{want[1]}")
-    if not TARGET_RANGE[0] <= dur <= TARGET_RANGE[1]:
-        warn(f"the plan was {TARGET_RANGE[0]} to {TARGET_RANGE[1]} seconds. "
-             f"Opener is {d1:.0f}s and closer is {d3:.0f}s.")
+    print(f"\nDone: {c['output']}\n      {length:.1f} seconds, {mb:.1f} MB, {out_w}x{out_h}")
+    if not TARGET_RANGE[0] <= length <= TARGET_RANGE[1]:
+        warn(f"the plan was about 35 seconds. Your recording is {dur:.0f} seconds.")
     if c["sample"]:
-        print("      This is the SAMPLE. Do not text it to anyone.")
+        print('      This used a file marked "sample". Do not text it to anyone.')
 
 
 def main():
