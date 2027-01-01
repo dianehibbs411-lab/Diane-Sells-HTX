@@ -1,0 +1,10 @@
+# This repo is public. Homeowner addresses, photos, finished videos and
+# Diane's recorded clips stay out of it.
+properties/*
+!properties/.gitkeep
+output/*
+!output/.gitkeep
+clips/*
+!clips/opener.txt
+!clips/closer.txt
+__pycache__/

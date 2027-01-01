@@ -1,0 +1,21 @@
+{
+  "sample": true,
+  "_note": "SAMPLE DATA ONLY. The address, subdivision and every number here are made up. Copy this file into properties/, replace everything, and delete the sample line.",
+
+  "address": "1234 Sample Creek Drive, Kingwood, TX 77345",
+  "subdivision": "Sample Creek Village",
+  "off_market_date": "2026-03-14",
+  "front_photo": "sample/sample-house.jpg",
+
+  "stats": [
+    { "label": "Homes Sold", "value": "14" },
+    { "label": "Sold Price Range", "value": "$385,000 to $512,000" },
+    { "label": "Avg Days on Market", "value": "41" },
+    { "label": "Currently Active", "value": "6" }
+  ],
+  "stats_source": "Made-up sample numbers",
+
+  "opener_clip": "sample/sample-opener.mp4",
+  "closer_clip": "sample/sample-closer.mp4",
+  "output_path": "output/sample-property.mp4"
+}
